@@ -1,0 +1,195 @@
+package com.example.kharcha.ui.add
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavController
+import com.example.kharcha.data.model.ExpenseEntity
+import com.example.kharcha.viewmodel.CategoryViewModel
+import com.example.kharcha.viewmodel.ExpenseViewModel
+
+/**
+ * Screen for adding or editing an expense.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddExpenseScreen(
+    navController: NavController,
+    expenseId: Long?,
+    expenseViewModel: ExpenseViewModel = hiltViewModel(),
+    categoryViewModel: CategoryViewModel = hiltViewModel()
+) {
+    val categories by categoryViewModel.categories.collectAsState()
+
+    var amount by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var currency by remember { mutableStateOf("₹") }
+    var isRecurring by remember { mutableStateOf(false) }
+    var recurrenceType by remember { mutableStateOf("DAILY") }
+
+    var showCategoryDropdown by remember { mutableStateOf(false) }
+    var showRecurrenceDropdown by remember { mutableStateOf(false) }
+
+    LaunchedEffect(categories) {
+        if (selectedCategory.isEmpty() && categories.isNotEmpty()) {
+            selectedCategory = categories.first().name
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(if (expenseId == null) "Add Expense" else "Edit Expense") },
+                navigationIcon = {
+                    IconButton(onClick = { navController.popBackStack() }) {
+                        Icon(Icons.Default.ArrowBack, "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            OutlinedTextField(
+                value = amount,
+                onValueChange = { amount = it },
+                label = { Text("Amount") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            ExposedDropdownMenuBox(
+                expanded = showCategoryDropdown,
+                onExpandedChange = { showCategoryDropdown = it }
+            ) {
+                OutlinedTextField(
+                    value = selectedCategory,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Category") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = showCategoryDropdown) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor()
+                )
+                ExposedDropdownMenu(
+                    expanded = showCategoryDropdown,
+                    onDismissRequest = { showCategoryDropdown = false }
+                ) {
+                    categories.forEach { category ->
+                        DropdownMenuItem(
+                            text = { Text(category.name) },
+                            onClick = {
+                                selectedCategory = category.name
+                                showCategoryDropdown = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Note (Optional)") },
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 3
+            )
+
+            OutlinedTextField(
+                value = currency,
+                onValueChange = { currency = it },
+                label = { Text("Currency") },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Recurring Expense", modifier = Modifier.align(androidx.compose.ui.Alignment.CenterVertically))
+                Switch(
+                    checked = isRecurring,
+                    onCheckedChange = { isRecurring = it }
+                )
+            }
+
+            if (isRecurring) {
+                ExposedDropdownMenuBox(
+                    expanded = showRecurrenceDropdown,
+                    onExpandedChange = { showRecurrenceDropdown = it }
+                ) {
+                    OutlinedTextField(
+                        value = recurrenceType,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Recurrence") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = showRecurrenceDropdown) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = showRecurrenceDropdown,
+                        onDismissRequest = { showRecurrenceDropdown = false }
+                    ) {
+                        listOf("DAILY", "WEEKLY", "MONTHLY").forEach { type ->
+                            DropdownMenuItem(
+                                text = { Text(type) },
+                                onClick = {
+                                    recurrenceType = type
+                                    showRecurrenceDropdown = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = {
+                    val amountValue = amount.toDoubleOrNull()
+                    if (amountValue != null && amountValue > 0 && selectedCategory.isNotEmpty()) {
+                        val expense = ExpenseEntity(
+                            id = expenseId ?: 0,
+                            amount = amountValue,
+                            category = selectedCategory,
+                            note = note,
+                            currency = currency,
+                            isRecurring = isRecurring,
+                            recurrenceType = if (isRecurring) recurrenceType else null,
+                            lastProcessedDate = if (isRecurring) System.currentTimeMillis() else null
+                        )
+
+                        if (expenseId == null) {
+                            expenseViewModel.addExpense(expense)
+                        } else {
+                            expenseViewModel.updateExpense(expense)
+                        }
+
+                        navController.popBackStack()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (expenseId == null) "Add Expense" else "Update Expense")
+            }
+        }
+    }
+}
