@@ -1,11 +1,19 @@
 package com.example.kharcha
 
 import android.app.Application
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
+import javax.inject.Inject
 
-/**
- * Application class for Kharcha expense tracker.
- * Initializes Hilt for dependency injection.
- */
 @HiltAndroidApp
-class KharchaApp : Application()
+class KharchaApp : Application(), Configuration.Provider {
+
+    @Inject
+    lateinit var workerFactory: HiltWorkerFactory
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerFactory(workerFactory)
+            .build()
+}

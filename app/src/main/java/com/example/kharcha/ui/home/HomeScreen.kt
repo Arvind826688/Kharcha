@@ -5,39 +5,36 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
-import com.example.kharcha.data.model.ExpenseEntity
-import com.example.kharcha.viewmodel.ExpenseViewModel
-import com.example.kharcha.viewmodel.FilterType
+import com.example.kharcha.data.model.TransactionEntity
+import com.example.kharcha.viewmodel.TransactionViewModel
 import com.example.kharcha.viewmodel.SortType
 import java.text.SimpleDateFormat
 import java.util.*
 
-/**
- * Home screen displaying expense list with filters and search.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     navController: NavController,
-    viewModel: ExpenseViewModel = hiltViewModel()
+    viewModel: TransactionViewModel = hiltViewModel()
 ) {
-    val expenses by viewModel.expenses.collectAsState(initial = emptyList())
-    val totalAmount by viewModel.totalAmount.collectAsState(initial = 0.0)
-    val filterType by viewModel.filterType.collectAsState()
+    val allTransactions by viewModel.allTransactions.collectAsState(initial = emptyList())
+    val totalIncome by viewModel.totalIncome.collectAsState(initial = 0.0)
+    val totalExpense by viewModel.totalExpense.collectAsState(initial = 0.0)
     val searchQuery by viewModel.searchQuery.collectAsState()
 
-    var showFilterMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf<ExpenseEntity?>(null) }
+    var showDeleteDialog by remember { mutableStateOf<TransactionEntity?>(null) }
 
     Scaffold(
         topBar = {
@@ -45,10 +42,13 @@ fun HomeScreen(
                 title = { Text("Kharcha") },
                 actions = {
                     IconButton(onClick = { showSortMenu = true }) {
-                        Icon(Icons.Default.Sort, "Sort")
+                        Icon(Icons.AutoMirrored.Filled.Sort, "Sort")
                     }
                     IconButton(onClick = { navController.navigate("reports") }) {
                         Icon(Icons.Default.BarChart, "Reports")
+                    }
+                    IconButton(onClick = { navController.navigate("predictions") }) {
+                        Icon(Icons.Default.Timeline, "Predictions")
                     }
                     IconButton(onClick = { navController.navigate("categories") }) {
                         Icon(Icons.Default.Category, "Categories")
@@ -97,7 +97,7 @@ fun HomeScreen(
             FloatingActionButton(
                 onClick = { navController.navigate("add_expense") }
             ) {
-                Icon(Icons.Default.Add, "Add Expense")
+                Icon(Icons.Default.Add, "Add Transaction")
             }
         }
     ) { padding ->
@@ -113,7 +113,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-                placeholder = { Text("Search expenses...") },
+                placeholder = { Text("Search transactions...") },
                 leadingIcon = { Icon(Icons.Default.Search, "Search") },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -124,60 +124,48 @@ fun HomeScreen(
                 }
             )
 
-            // Filter Chips
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = filterType == FilterType.TODAY,
-                    onClick = { viewModel.setFilterType(FilterType.TODAY) },
-                    label = { Text("Today") }
-                )
-                FilterChip(
-                    selected = filterType == FilterType.WEEK,
-                    onClick = { viewModel.setFilterType(FilterType.WEEK) },
-                    label = { Text("Week") }
-                )
-                FilterChip(
-                    selected = filterType == FilterType.MONTH,
-                    onClick = { viewModel.setFilterType(FilterType.MONTH) },
-                    label = { Text("Month") }
-                )
-                FilterChip(
-                    selected = filterType == FilterType.ALL,
-                    onClick = { viewModel.setFilterType(FilterType.ALL) },
-                    label = { Text("All") }
-                )
-            }
-
-            // Total Amount
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp)
+            // Total Amounts
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Card(
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text("Total Expenses", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "₹ %.2f".format(totalAmount),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column(
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Text("Total Income", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "₹ %.2f".format(totalIncome),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Green
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Card(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Text("Total Expense", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "₹ %.2f".format(totalExpense),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Red
+                        )
+                    }
                 }
             }
 
-            // Expense List
-            if (expenses.isEmpty()) {
+            // Transaction List
+            if (allTransactions.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("No expenses found")
+                    Text("No transactions found")
                 }
             } else {
                 LazyColumn(
@@ -185,11 +173,11 @@ fun HomeScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(expenses, key = { it.id }) { expense ->
-                        ExpenseItem(
-                            expense = expense,
-                            onEdit = { navController.navigate("edit_expense/${expense.id}") },
-                            onDelete = { showDeleteDialog = expense }
+                    items(allTransactions, key = { it.id }) { transaction ->
+                        TransactionItem(
+                            transaction = transaction,
+                            onEdit = { navController.navigate("edit_expense/${transaction.id}") },
+                            onDelete = { showDeleteDialog = transaction }
                         )
                     }
                 }
@@ -198,15 +186,15 @@ fun HomeScreen(
     }
 
     // Delete Confirmation Dialog
-    showDeleteDialog?.let { expense ->
+    showDeleteDialog?.let { transaction ->
         AlertDialog(
             onDismissRequest = { showDeleteDialog = null },
-            title = { Text("Delete Expense") },
-            text = { Text("Are you sure you want to delete this expense?") },
+            title = { Text("Delete Transaction") },
+            text = { Text("Are you sure you want to delete this transaction?") },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deleteExpense(expense)
+                        viewModel.deleteTransaction(transaction)
                         showDeleteDialog = null
                     }
                 ) {
@@ -223,12 +211,13 @@ fun HomeScreen(
 }
 
 @Composable
-fun ExpenseItem(
-    expense: ExpenseEntity,
+fun TransactionItem(
+    transaction: TransactionEntity,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val dateFormat = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+    val color = if (transaction.transactionType == "INCOME") Color.Green else Color.Red
 
     Card(
         modifier = Modifier.fillMaxWidth()
@@ -242,25 +231,25 @@ fun ExpenseItem(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = expense.category,
+                    text = transaction.category,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                if (expense.note.isNotEmpty()) {
+                if (transaction.note.isNotEmpty()) {
                     Text(
-                        text = expense.note,
+                        text = transaction.note,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Text(
-                    text = dateFormat.format(Date(expense.timestamp)),
+                    text = dateFormat.format(Date(transaction.timestamp)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (expense.isRecurring) {
+                if (transaction.isRecurring) {
                     Text(
-                        text = "Recurring: ${expense.recurrenceType}",
+                        text = "Recurring: ${transaction.recurrenceType}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -269,10 +258,10 @@ fun ExpenseItem(
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = "${expense.currency} %.2f".format(expense.amount),
+                    text = "${transaction.currency} %.2f".format(transaction.amount),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.error
+                    color = color
                 )
                 IconButton(onClick = onDelete) {
                     Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)

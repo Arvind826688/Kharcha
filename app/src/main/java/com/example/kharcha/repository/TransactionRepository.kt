@@ -1,7 +1,7 @@
 package com.example.kharcha.repository
 
-import com.example.kharcha.data.dao.CategoryTotal
 import com.example.kharcha.data.dao.TransactionDao
+import com.example.kharcha.data.model.CategoryTotal
 import com.example.kharcha.data.model.TransactionEntity
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -17,10 +17,6 @@ class TransactionRepository @Inject constructor(
 ) {
 
     fun getAllTransactions(): Flow<List<TransactionEntity>> = transactionDao.getAllTransactions()
-
-    fun getAllExpenses(): Flow<List<TransactionEntity>> = transactionDao.getAllExpenses()
-
-    fun getAllIncomes(): Flow<List<TransactionEntity>> = transactionDao.getAllIncomes()
 
     fun getTransactionsByDateRange(startTime: Long, endTime: Long): Flow<List<TransactionEntity>> =
         transactionDao.getTransactionsByDateRange(startTime, endTime)

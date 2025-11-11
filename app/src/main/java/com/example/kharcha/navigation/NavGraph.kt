@@ -16,17 +16,20 @@ import com.example.kharcha.ui.home.HomeScreen
 import com.example.kharcha.ui.pin.PinLockScreen
 import com.example.kharcha.ui.reports.ReportsScreen
 import com.example.kharcha.ui.settings.SettingsScreen
+import com.example.kharcha.ui.PredictionScreen
 
 /**
  * Main navigation graph for the app.
  */
 @Composable
-fun NavGraph() {
+fun NavGraph(
+    pinEnabled: Boolean
+) {
     val navController = rememberNavController()
 
     NavHost(
         navController = navController,
-        startDestination = "home",
+        startDestination = if (pinEnabled) "pin_lock" else "home",
         modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars)
     ) {
         composable("home") {
@@ -53,6 +56,10 @@ fun NavGraph() {
 
         composable("reports") {
             ReportsScreen(navController = navController)
+        }
+
+        composable("predictions") {
+            PredictionScreen()
         }
 
         composable("categories") {

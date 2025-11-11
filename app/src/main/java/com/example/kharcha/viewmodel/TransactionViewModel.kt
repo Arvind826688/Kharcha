@@ -1,136 +1,139 @@
 package com.example.kharcha.viewmodel
 
+import android.app.Application
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.kharcha.data.dao.CategoryTotal
+import com.example.kharcha.data.model.CategoryTotal
 import com.example.kharcha.data.model.TransactionEntity
 import com.example.kharcha.repository.TransactionRepository
+import com.example.kharcha.utils.ExportImportUtils
+import com.example.kharcha.widget.BalanceWidgetProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.*
 import javax.inject.Inject
 
-/**
- * ViewModel for managing transaction data and UI state.
- */
 @HiltViewModel
 class TransactionViewModel @Inject constructor(
-    private val repository: TransactionRepository
+    private val repository: TransactionRepository,
+    private val application: Application,
+    private val exportImportUtils: ExportImportUtils
 ) : ViewModel() {
 
-    private val _filterType = MutableStateFlow(FilterType.TODAY)
-    val filterType = _filterType.asStateFlow()
-
     private val _searchQuery = MutableStateFlow("")
-    val searchQuery = _searchQuery.asStateFlow()
+    val searchQuery: StateFlow<String> = _searchQuery
 
     private val _sortType = MutableStateFlow(SortType.DATE_DESC)
-    val sortType = _sortType.asStateFlow()
+    val sortType: StateFlow<SortType> = _sortType
 
-    private val _transactionType = MutableStateFlow(TransactionType.ALL)
-    val transactionType = _transactionType.asStateFlow()
+    val allTransactions: StateFlow<List<TransactionEntity>> =
+        combine(searchQuery, sortType) { query, sort ->
+            repository.getAllTransactions()
+                .flatMapLatest { transactions ->
+                    val filteredList = if (query.isBlank()) {
+                        transactions
+                    } else {
+                        transactions.filter {
+                            it.note.contains(query, ignoreCase = true) ||
+                                    it.category.contains(query, ignoreCase = true)
+                        }
+                    }
+                    val sortedList = when (sort) {
+                        SortType.DATE_DESC -> filteredList.sortedByDescending { it.timestamp }
+                        SortType.DATE_ASC -> filteredList.sortedBy { it.timestamp }
+                        SortType.AMOUNT_DESC -> filteredList.sortedByDescending { it.amount }
+                        SortType.AMOUNT_ASC -> filteredList.sortedBy { it.amount }
+                    }
+                    MutableStateFlow(sortedList)
+                }
+        }.flatMapLatest { it }
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val transactions: Flow<List<TransactionEntity>> = combine(
-        _filterType,
-        _searchQuery,
-        _sortType,
-        _transactionType
-    ) { filter, query, sort, transactionType ->
-        Triple(filter, query, sort)
-    }.flatMapLatest { (filter, query, sort) ->
-        val (start, end) = getDateRangeForFilter(filter)
-        val transactionsFlow = when (_transactionType.value) {
-            TransactionType.ALL -> repository.getTransactionsByDateRange(start, end)
-            TransactionType.INCOME -> repository.getAllIncomes()
-            TransactionType.EXPENSE -> repository.getAllExpenses()
-        }
 
-        if (query.isNotEmpty()) {
-            repository.searchTransactions(query).map { sortTransactions(it, sort) }
-        } else {
-            transactionsFlow.map { sortTransactions(it, sort) }
+    val totalIncome: StateFlow<Double> = repository.getTotalIncomesByDateRange(0, Long.MAX_VALUE)
+        .combine(_searchQuery) { income, query ->
+            if (query.isBlank()) {
+                income ?: 0.0
+            } else {
+                allTransactions.value.filter { it.transactionType == "INCOME" }.sumOf { it.amount }
+            }
+        }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), 0.0)
+
+
+    val totalExpense: StateFlow<Double> = repository.getTotalExpensesByDateRange(0, Long.MAX_VALUE)
+        .combine(_searchQuery) { expense, query ->
+            if (query.isBlank()) {
+                expense ?: 0.0
+            } else {
+                allTransactions.value.filter { it.transactionType == "EXPENSE" }.sumOf { it.amount }
+            }
+        }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), 0.0)
+
+    fun getCategoryIncomeTotals(startTime: Long, endTime: Long): Flow<List<CategoryTotal>> {
+        return repository.getCategoryIncomeTotals(startTime, endTime)
+    }
+
+    fun getCategoryExpenseTotals(startTime: Long, endTime: Long): Flow<List<CategoryTotal>> {
+        return repository.getCategoryExpenseTotals(startTime, endTime)
+    }
+
+
+    fun insertTransaction(transaction: TransactionEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertTransaction(transaction)
+            updateWidget()
         }
     }
 
-    val totalAmount: Flow<Double> = transactions.map { list ->
-        list.sumOf { it.amount }
+    fun updateTransaction(transaction: TransactionEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateTransaction(transaction)
+            updateWidget()
+        }
     }
 
-    fun setFilterType(type: FilterType) {
-        _filterType.value = type
+    fun deleteTransaction(transaction: TransactionEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteTransaction(transaction)
+            updateWidget()
+        }
+    }
+
+    private fun updateWidget() {
+        val intent = Intent(application, BalanceWidgetProvider::class.java)
+        intent.action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+        val ids = AppWidgetManager.getInstance(application).getAppWidgetIds(ComponentName(application, BalanceWidgetProvider::class.java))
+        intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+        application.sendBroadcast(intent)
     }
 
     fun setSearchQuery(query: String) {
         _searchQuery.value = query
     }
 
-    fun setSortType(type: SortType) {
-        _sortType.value = type
+    fun setSortType(sortType: SortType) {
+        _sortType.value = sortType
     }
 
-    fun setTransactionType(type: TransactionType) {
-        _transactionType.value = type
-    }
-
-    fun addTransaction(transaction: TransactionEntity) {
+    fun importFromCsv(uri: Uri) {
         viewModelScope.launch {
-            repository.insertTransaction(transaction)
+            exportImportUtils.import(uri)
         }
     }
 
-    fun updateTransaction(transaction: TransactionEntity) {
+    fun exportToCsv(uri: Uri) {
         viewModelScope.launch {
-            repository.updateTransaction(transaction)
+            exportImportUtils.export(uri, "csv")
         }
     }
-
-    fun deleteTransaction(transaction: TransactionEntity) {
-        viewModelScope.launch {
-            repository.deleteTransaction(transaction)
-        }
-    }
-
-    fun getCategoryExpenseTotals(startTime: Long, endTime: Long): Flow<List<CategoryTotal>> =
-        repository.getCategoryExpenseTotals(startTime, endTime)
-
-    fun getCategoryIncomeTotals(startTime: Long, endTime: Long): Flow<List<CategoryTotal>> =
-        repository.getCategoryIncomeTotals(startTime, endTime)
-
-    private fun sortTransactions(transactions: List<TransactionEntity>, sortType: SortType): List<TransactionEntity> {
-        return when (sortType) {
-            SortType.DATE_DESC -> transactions.sortedByDescending { it.timestamp }
-            SortType.DATE_ASC -> transactions.sortedBy { it.timestamp }
-            SortType.AMOUNT_DESC -> transactions.sortedByDescending { it.amount }
-            SortType.AMOUNT_ASC -> transactions.sortedBy { it.amount }
-        }
-    }
-
-    private fun getDateRangeForFilter(filter: FilterType): Pair<Long, Long> {
-        val calendar = Calendar.getInstance()
-        val endTime = System.currentTimeMillis()
-
-        return when (filter) {
-            FilterType.TODAY -> {
-                calendar.set(Calendar.HOUR_OF_DAY, 0)
-                calendar.set(Calendar.MINUTE, 0)
-                calendar.set(Calendar.SECOND, 0)
-                calendar.set(Calendar.MILLISECOND, 0)
-                Pair(calendar.timeInMillis, endTime)
-            }
-            FilterType.WEEK -> {
-                calendar.add(Calendar.DAY_OF_YEAR, -7)
-                Pair(calendar.timeInMillis, endTime)
-            }
-            FilterType.MONTH -> {
-                calendar.add(Calendar.MONTH, -1)
-                Pair(calendar.timeInMillis, endTime)
-            }
-            FilterType.ALL -> Pair(0L, endTime)
-        }
-    }
-}
-
-enum class TransactionType {
-    ALL, INCOME, EXPENSE
 }

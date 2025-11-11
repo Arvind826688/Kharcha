@@ -2,15 +2,21 @@ package com.example.kharcha.utils
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.example.kharcha.data.db.KharchaDatabase
 import com.example.kharcha.data.model.CategoryEntity
+import com.example.kharcha.data.model.ExpenseEntity
 import com.example.kharcha.data.model.TransactionEntity
+import com.opencsv.CSVReaderBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import org.apache.poi.ss.usermodel.DataFormatter
+import org.apache.poi.ss.usermodel.WorkbookFactory
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.*
 import javax.inject.Inject
@@ -28,10 +34,26 @@ class ExportImportUtils @Inject constructor(
     private suspend fun exportToCSV(uri: Uri) {
         withContext(Dispatchers.IO) {
             context.contentResolver.openOutputStream(uri)?.use { output ->
-                output.write("ID,Amount,Category,Note,Timestamp,Currency,IsRecurring,RecurrenceType,TransactionType\n".toByteArray())
-                val transactions = database.transactionDao().getAllTransactions().first()
-                transactions.forEach { transaction ->
-                    val line = "${transaction.id},${transaction.amount},${transaction.category},${transaction.note},${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(transaction.timestamp))},${transaction.currency},${transaction.isRecurring},${transaction.recurrenceType ?: ""},${transaction.transactionType}\n"
+                val header = "ID,Amount,Category,Note,Timestamp,Currency,IsRecurring,RecurrenceType,TransactionDetails,UpiRefNo,OrderId,Remarks,Account\n"
+                output.write(header.toByteArray())
+                val expenses = database.expenseDao().getAllExpenses().first()
+                expenses.forEach { expense ->
+                    val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(expense.timestamp))
+                    val line = listOf(
+                        expense.id,
+                        expense.amount,
+                        expense.category,
+                        expense.note,
+                        timestamp,
+                        expense.currency,
+                        expense.isRecurring,
+                        expense.recurrenceType ?: "",
+                        expense.transactionDetails ?: "",
+                        expense.upiRefNo ?: "",
+                        expense.orderId ?: "",
+                        expense.remarks ?: "",
+                        expense.account ?: ""
+                    ).joinToString(separator = ",") { "\"$it\"" } + "\n"
                     output.write(line.toByteArray())
                 }
             }
@@ -117,27 +139,171 @@ class ExportImportUtils @Inject constructor(
         }
     }
 
-    private suspend fun importFromCSV(csvString: String) {
-        val lines = csvString.lines()
-        // Skip header
-        lines.drop(1).forEach { line ->
-            if (line.isNotBlank()) {
+    private fun parseTimestamp(date: String, time: String): Long {
+        val supportedFormats = listOf(
+            "dd/MM/yyyy HH:mm:ss",
+            "d/M/yyyy H:mm:ss",
+            "dd/MM/yy HH:mm:ss",
+            "d/M/yy H:mm:ss",
+            "MM/dd/yyyy HH:mm:ss",
+            "M/d/yyyy H:mm:ss",
+            "MM/dd/yy HH:mm:ss",
+            "M/d/yy H:mm:ss",
+            "yyyy-MM-dd HH:mm:ss"
+        )
+        val dateTimeString = "$date $time"
+        for (format in supportedFormats) {
+            try {
+                return SimpleDateFormat(format, Locale.getDefault()).parse(dateTimeString)?.time ?: continue
+            } catch (e: Exception) {
+                // continue to next format
+            }
+        }
+        Log.w("ImportUtils", "Could not parse date-time: $dateTimeString")
+        return 0L
+    }
+
+    private suspend fun importFromCSV(uri: Uri) {
+        withContext(Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri)?.use { inputStream ->
                 try {
-                    val parts = line.split(",")
-                    val transaction = TransactionEntity(
-                        id = parts[0].toLong(),
-                        amount = parts[1].toDouble(),
-                        category = parts[2],
-                        note = parts[3],
-                        timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).parse(parts[4])?.time ?: System.currentTimeMillis(),
-                        currency = parts[5],
-                        isRecurring = parts[6].toBoolean(),
-                        recurrenceType = parts[7].ifEmpty { null },
-                        transactionType = parts[8]
-                    )
-                    database.transactionDao().insertTransaction(transaction)
+                    val reader = CSVReaderBuilder(InputStreamReader(inputStream)).withSkipLines(1).build()
+                    val lines = reader.readAll()
+                    Log.i("ImportUtils", "Starting CSV import. Found ${lines.size} rows.")
+
+                    val expenses = lines.mapNotNull { line ->
+                        try {
+                            if (line.size < 11) {
+                                Log.w("ImportUtils", "Skipping malformed CSV line: ${line.joinToString(",")}")
+                                return@mapNotNull null
+                            }
+
+                            val date = line[0]
+                            val time = line[1]
+                            val transactionDetails = line[2]
+                            val account = line[4]
+                            val amount = line[5].replace(",", "").toDoubleOrNull()
+                            val upiRefNo = line[6]
+                            val orderId = line[7]
+                            val remarks = line[8]
+                            val category = line[9].replace("#", "").trim()
+                            val note = line[10]
+
+                            if (date.isBlank() || time.isBlank()) {
+                                Log.w("ImportUtils", "Skipping row due to blank date/time: ${line.joinToString(",")}")
+                                return@mapNotNull null
+                            }
+                             if (amount == null) {
+                                Log.w("ImportUtils", "Skipping row due to unparseable amount: ${line.joinToString(",")}")
+                                return@mapNotNull null
+                            }
+
+                            val timestamp = parseTimestamp(date, time)
+                            if (timestamp == 0L) {
+                                return@mapNotNull null
+                            }
+
+                            ExpenseEntity(
+                                amount = amount,
+                                category = category,
+                                note = note,
+                                timestamp = timestamp,
+                                currency = "₹", // Assuming INR
+                                isRecurring = false,
+                                transactionDetails = transactionDetails,
+                                account = account,
+                                upiRefNo = upiRefNo,
+                                orderId = orderId,
+                                remarks = remarks
+                            )
+                        } catch (e: Exception) {
+                            Log.e("ImportUtils", "Failed to parse CSV line: ${line.joinToString(",")}", e)
+                            null // Skip lines that can't be parsed
+                        }
+                    }
+
+                    if (expenses.isNotEmpty()) {
+                        database.expenseDao().insertExpenses(expenses)
+                        Log.i("ImportUtils", "Successfully imported ${expenses.size} expenses from CSV.")
+                    } else {
+                        Log.w("ImportUtils", "Import finished, but no valid expenses were found in the CSV file.")
+                    }
+
                 } catch (e: Exception) {
-                    // Handle parsing error for a line
+                    Log.e("ImportUtils", "Failed to import CSV file", e)
+                }
+            }
+        }
+    }
+
+    private suspend fun importFromXLSX(uri: Uri) {
+        withContext(Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                try {
+                    val workbook = WorkbookFactory.create(inputStream)
+                    val sheet = workbook.getSheetAt(0)
+                    val formatter = DataFormatter()
+                    val rowCount = sheet.physicalNumberOfRows
+
+                    Log.i("ImportUtils", "Starting XLSX import. Found $rowCount rows.")
+
+                    val expenses = sheet.drop(1).mapNotNull { row ->
+                        try {
+                            val date = formatter.formatCellValue(row.getCell(0))
+                            val time = formatter.formatCellValue(row.getCell(1))
+                            val transactionDetails = formatter.formatCellValue(row.getCell(2))
+                            val account = formatter.formatCellValue(row.getCell(4))
+                            val amountString = formatter.formatCellValue(row.getCell(5))
+                            val amount = amountString.replace(",", "").toDoubleOrNull()
+                            val upiRefNo = formatter.formatCellValue(row.getCell(6))
+                            val orderId = formatter.formatCellValue(row.getCell(7))
+                            val remarks = formatter.formatCellValue(row.getCell(8))
+                            val category = formatter.formatCellValue(row.getCell(9)).replace("#", "").trim()
+                            val note = formatter.formatCellValue(row.getCell(10))
+
+                           if (date.isBlank() || time.isBlank()) {
+                                Log.w("ImportUtils", "Skipping row ${row.rowNum} due to blank date/time.")
+                                return@mapNotNull null
+                            }
+                             if (amount == null) {
+                                Log.w("ImportUtils", "Skipping row ${row.rowNum} due to unparseable amount.")
+                                return@mapNotNull null
+                            }
+
+                            val timestamp = parseTimestamp(date, time)
+                            if (timestamp == 0L) {
+                                 Log.w("ImportUtils", "Skipping row ${row.rowNum} due to unparseable date/time.")
+                                return@mapNotNull null
+                            }
+
+                            ExpenseEntity(
+                                amount = amount,
+                                category = category,
+                                note = note,
+                                timestamp = timestamp,
+                                currency = "₹", // Assuming INR
+                                isRecurring = false,
+                                transactionDetails = transactionDetails,
+                                account = account,
+                                upiRefNo = upiRefNo,
+                                orderId = orderId,
+                                remarks = remarks
+                            )
+                        } catch (e: Exception) {
+                            Log.e("ImportUtils", "Failed to parse XLSX row: ${row.rowNum}", e)
+                            null // Skip rows that can't be parsed
+                        }
+                    }
+
+                    if (expenses.isNotEmpty()) {
+                        database.expenseDao().insertExpenses(expenses)
+                        Log.i("ImportUtils", "Successfully imported ${expenses.size} expenses from XLSX.")
+                    } else {
+                        Log.w("ImportUtils", "Import finished, but no valid expenses were found in the XLSX file.")
+                    }
+
+                } catch (e: Exception) {
+                    Log.e("ImportUtils", "Failed to import XLSX file", e)
                 }
             }
         }
@@ -152,12 +318,16 @@ class ExportImportUtils @Inject constructor(
 
     suspend fun import(uri: Uri) {
         withContext(Dispatchers.IO) {
-            val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            content?.let {
-                if (it.trim().startsWith("{")) {
-                    importFromJSON(it)
-                } else {
-                    importFromCSV(it)
+            val extension = context.contentResolver.getType(uri)?.split("/")?.last()
+            when (extension) {
+                "csv", "comma-separated-values" -> importFromCSV(uri)
+                "vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> importFromXLSX(uri)
+                "json" -> {
+                    val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    content?.let { importFromJSON(it) }
+                }
+                else -> {
+                    Log.w("ImportUtils", "Unsupported file type: $extension")
                 }
             }
         }

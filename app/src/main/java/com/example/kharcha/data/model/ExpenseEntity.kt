@@ -3,10 +3,6 @@ package com.example.kharcha.data.model
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-/**
- * Entity representing an expense in the database.
- * Supports one-time and recurring expenses.
- */
 @Entity(tableName = "expenses")
 data class ExpenseEntity(
     @PrimaryKey(autoGenerate = true)
@@ -17,6 +13,11 @@ data class ExpenseEntity(
     val timestamp: Long = System.currentTimeMillis(),
     val currency: String = "₹",
     val isRecurring: Boolean = false,
-    val recurrenceType: String? = null, // "DAILY", "WEEKLY", "MONTHLY"
-    val lastProcessedDate: Long? = null // For tracking recurring expense generation
+    val recurrenceType: String? = null,
+    val lastProcessedDate: Long? = null,
+    val transactionDetails: String? = null,
+    val upiRefNo: String? = null,
+    val orderId: String? = null,
+    val remarks: String? = null,
+    val account: String? = null
 )

@@ -1,25 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Kharcha</string>
-    <string name="add_expense">Add Expense</string>
-    <string name="edit_expense">Edit Expense</string>
-    <string name="delete_expense">Delete Expense</string>
-    <string name="category">Category</string>
-    <string name="amount">Amount</string>
-    <string name="note">Note</string>
-    <string name="save">Save</string>
-    <string name="cancel">Cancel</string>
-    <string name="search">Search</string>
-    <string name="filter">Filter</string>
-    <string name="sort">Sort</string>
-    <string name="today">Today</string>
-    <string name="week">Week</string>
-    <string name="month">Month</string>
-    <string name="all">All</string>
-    <string name="reports">Reports</string>
-    <string name="settings">Settings</string>
-    <string name="export">Export</string>
-    <string name="import_data">Import</string>
-    <string name="currency">Currency</string>
-    <string name="dark_mode">Dark Mode</string>
-    <string name="pin_lock">PIN Lock</string>
+<string name="app_name">Kharcha</string>
 </resources>

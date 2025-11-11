@@ -1,0 +1,9 @@
+Sample SMS patterns for testing:
+1. SBI Bank:
+Rs.450.50 debited from A/C XX1234 on 15-Jan-24 at XYZ Store. Avl Bal: Rs.5000.00 -SBI
+2. HDFC Bank:
+HDFC Bank: Rs 200.00 spent on HDFC Bank Card XX5678 at SWIGGY on 10/01/24. Avl Bal: Rs 48
+3. Paytm:
+Rs.350.00 credited to your Paytm Wallet. Your balance is Rs.2000.00
+4. PhonePe:
+You paid Rs.150.00 to Amazon via PhonePe UPI. UPI Ref No: 123456789

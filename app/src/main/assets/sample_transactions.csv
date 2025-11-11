@@ -1,0 +1,4 @@
+Type,Amount,Currency,Date,Category,Note
+EXPENSE,450.50,INR,2024-01-15,Food,Lunch at restaurant
+INCOME,5000.00,INR,2024-01-01,Salary,Monthly salary
+EXPENSE,200.00,INR,2024-01-10,Transport,Uber rides

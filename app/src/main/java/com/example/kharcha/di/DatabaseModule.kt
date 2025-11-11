@@ -6,6 +6,8 @@ import com.example.kharcha.data.dao.CategoryDao
 import com.example.kharcha.data.dao.ExpenseDao
 import com.example.kharcha.data.dao.TransactionDao
 import com.example.kharcha.data.db.KharchaDatabase
+import com.example.kharcha.ml.ExpensePredictor
+import com.example.kharcha.repository.ExpenseRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -28,22 +30,37 @@ object DatabaseModule {
             KharchaDatabase::class.java,
             "kharcha_database"
         )
-            .fallbackToDestructiveMigration()
+            .addMigrations(KharchaDatabase.MIGRATION_3_4)
             .build()
     }
 
     @Provides
+    @Singleton
     fun provideTransactionDao(database: KharchaDatabase): TransactionDao {
         return database.transactionDao()
     }
 
     @Provides
+    @Singleton
     fun provideCategoryDao(database: KharchaDatabase): CategoryDao {
         return database.categoryDao()
     }
 
     @Provides
+    @Singleton
     fun provideExpenseDao(database: KharchaDatabase): ExpenseDao {
         return database.expenseDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideExpenseRepository(expenseDao: ExpenseDao): ExpenseRepository {
+        return ExpenseRepository(expenseDao)
+    }
+
+    @Provides
+    @Singleton
+    fun provideExpensePredictor(): ExpensePredictor {
+        return ExpensePredictor()
     }
 }
