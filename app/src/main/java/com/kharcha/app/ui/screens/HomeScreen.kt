@@ -42,7 +42,7 @@ Icon(Icons.Default.BarChart, "Reports")
 IconButton(onClick = { showMenu = true }) {
 Icon(Icons.Default.MoreVert, "More")
 }
-DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = fal
+DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false}) {
 DropdownMenuItem(
 text = { Text("Scan Receipt") },
 onClick = {
@@ -72,7 +72,7 @@ leadingIcon = { Icon(Icons.Default.Settings, null) }
 )
 },
 floatingActionButton = {
-FloatingActionButton(onClick = { navController.navigate("add_transaction") })
+FloatingActionButton(onClick = { navController.navigate("add_transaction") }) {
 Icon(Icons.Default.Add, "Add Transaction")
 }
 }
@@ -113,7 +113,7 @@ verticalArrangement = Arrangement.spacedBy(8.dp)
 items(transactions, key = { it.id }) { transaction ->
 TransactionItem(
 transaction = transaction,
-onClick = { navController.navigate("edit_transaction/${transa
+onClick = { navController.navigate("edit_transaction/${transaction.id}") },
 onDelete = { viewModel.deleteTransaction(transaction) }
 )
 }
@@ -154,7 +154,7 @@ style = MaterialTheme.typography.bodySmall
 )
 }
 Text(
-text = transaction.date.format(DateTimeFormatter.ofPattern("dd MMM yy
+text = transaction.date.format(DateTimeFormatter.ofPattern("dd MMM yyyy")),
 style = MaterialTheme.typography.bodySmall,
 color = MaterialTheme.colorScheme.onSurfaceVariant
 )
@@ -164,10 +164,10 @@ Text(
 text = "${transaction.currency} %.2f".format(transaction.amount),
 style = MaterialTheme.typography.titleLarge,
 fontWeight = FontWeight.Bold,
-color = if (transaction.type == TransactionType.INCOME) IncomeGreen e
+color = if (transaction.type == TransactionType.INCOME) IncomeGreen else ExpenseRed
 )
 IconButton(onClick = { showDeleteDialog = true }) {
-Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.err
+Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
 }
 }
 }
